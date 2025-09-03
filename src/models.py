@@ -12,6 +12,7 @@ from . import fft
 from . import lie_tools
 from . import mask
 from . import pose_search
+from .symmetry import integrate_symmetry 
 
 
 class MyDataParallel(nn.DataParallel):
@@ -27,7 +28,7 @@ class DrgnAI(nn.Module):
                  hyper_volume_params, resolution_encoder=64, no_trans=False,
                  use_gt_poses=False, use_gt_trans=False, will_use_point_estimates=False,
                  ps_params=None, verbose_time=False, pretrain_with_gt_poses=False,
-                 n_tilts_pose_search=1):
+                 n_tilts_pose_search=1, sym_params=None):
         """
         lattice: Lattice
         output_mask: Mask
@@ -69,6 +70,7 @@ class DrgnAI(nn.Module):
         verbose_time: bool
         pretrain_with_gt_poses: bool
         n_tilts_pose_search: int
+        sym_params: dict
         """
         super(DrgnAI, self).__init__()
         self.lattice = lattice
@@ -146,8 +148,13 @@ class DrgnAI(nn.Module):
                                            hyper_volume_params['pe_type'], hyper_volume_params['pe_dim'],
                                            hyper_volume_params['feat_sigma'], hyper_volume_params['domain'],
                                            pe_type_conf=hyper_volume_params['pe_type_conf'])
+            self.hypervolume, self.sym_loss = integrate_symmetry(
+                self.hypervolume,
+                {'sym': (sym_params or {'group': 'none'})}
+            )
         else:
             self.hypervolume = VolumeExplicit(self.D, hyper_volume_params['domain'], hyper_volume_params['extent'])
+            self.sym_loss = None
 
     def update_trans_search_factor(self, ratio):
         if self.trans_search_factor is not None:

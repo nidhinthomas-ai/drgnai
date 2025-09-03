@@ -38,6 +38,6 @@ drgnai setup "$WORKDIR" \
       --reconstruction-type homo \
       --conf-estimation autodecoder \
       --pose-estimation abinit \
-      --cfgs 'epochs_sgd=250' 'no_trans=True'
+      --cfgs 'epochs_sgd=250' 'no_trans=True' 'group=O' 'order=4' 'axis=[1, 0, 0]' 'enforce=loss' 'softmin_tau=1.0'
 
 drgnai train "$WORKDIR" --multigpu

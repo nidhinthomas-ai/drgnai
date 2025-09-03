@@ -18,7 +18,7 @@ import inspect
 from collections import OrderedDict
 from abc import ABC
 from dataclasses import dataclass, field, fields, MISSING, asdict, Field
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Dict
 import difflib
 
 
@@ -35,6 +35,7 @@ class _BaseConfigurations(ABC):
     test_installation: bool = False
 
     quick_configs: ClassVar[dict[str, dict[str, Any]]] = OrderedDict()
+    aliases: ClassVar[Dict[str, str]] = {}
 
     def __post_init__(self) -> None:
         """Checking and parsing given parameter values.
@@ -143,6 +144,7 @@ class _BaseConfigurations(ABC):
                 raise ValueError("--cfgs entries must have exactly one equals sign "
                                  "and be in the form 'CFG_KEY=CFG_VAL'!")
             cfg_key, cfg_val = cfg_str.split('=')
+            cfg_key = cls.aliases.get(cfg_key, cfg_key)
 
             if cfg_val is None or cfg_val == 'None':
                 cfgs[cfg_key] = None
@@ -299,6 +301,21 @@ class TrainingConfigurations(_BaseConfigurations):
     test_installation: bool = False
     multigpu: bool = False
     amp: bool = True
+
+    # Symmetry parameters
+    sym_group: str = 'none'                 # 'none'|'C'|'D'|'T'|'O'|'I'
+    sym_order: int = 1                      # n for Cn/Dn; ignored for T/O/I
+    sym_axis: tuple = (0.0, 0.0, 1.0)       # axis for C/D; ignored for T/O/I
+    sym_enforce: str = 'volume'             # 'volume'|'loss'|'both'|'none'
+    sym_softmin_tau: float = 0.5
+
+    aliases: ClassVar[Dict[str, str]] = {
+        'group': 'sym_group',
+        'order': 'sym_order',
+        'axis': 'sym_axis',
+        'enforce': 'sym_enforce',
+        'softmin_tau': 'sym_softmin_tau',
+    }
 
     quick_configs = OrderedDict(
         {
@@ -457,6 +474,25 @@ class TrainingConfigurations(_BaseConfigurations):
             if 'dose_per_tilt' in paths[self.dataset]:
                 self.dose_per_tilt = paths[self.dataset]['dose_per_tilt']
 
+        # ---- Symmetry validation ----
+        valid_groups = {'none', 'c', 'd', 't', 'o', 'i'}
+        g = (self.sym_group or 'none').lower()
+        if g not in valid_groups:
+            raise ValueError(f"Invalid sym_group `{self.sym_group}`; "
+                             f"choose from {sorted(valid_groups)}")
+
+        if g in {'c', 'd'}:
+            if not isinstance(self.sym_order, int) or self.sym_order < 1:
+                raise ValueError("sym_order must be a positive integer for C/D symmetry")
+            if not (isinstance(self.sym_axis, (tuple, list)) and len(self.sym_axis) == 3):
+                raise ValueError("sym_axis must be a 3-tuple/list for C/D symmetry")
+        # For T/O/I: sym_order and sym_axis are ignored; keep them as-is.
+
+        if self.sym_enforce not in {'volume', 'loss', 'both', 'none'}:
+            raise ValueError("sym_enforce must be one of {'volume','loss','both','none'}")
+
+        if not (isinstance(self.sym_softmin_tau, (int, float)) and self.sym_softmin_tau > 0):
+            raise ValueError("sym_softmin_tau must be a positive number")
 
 @dataclass
 class AnalysisConfigurations(_BaseConfigurations):
